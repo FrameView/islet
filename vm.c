@@ -27,10 +27,13 @@ static void runtimeError(VM* vm, const char* format, ...) {
 void initVirtualMachine(VM* vm) {
     resetStack(vm);
     vm->objects = NULL;
+
+    initHashTable(&vm->globals);
     initHashTable(&vm->strings);
 }
 
 void freeVirtualMachine(VM* vm) {
+    freeHashTable(&vm->globals);
     freeHashTable(&vm->strings);
     freeObjects(vm);
 }
@@ -60,6 +63,7 @@ static void concatenate(VM* vm) {
 static InterpretResult run(VM* vm) {
     #define READ_BYTE() (*vm->ip++)
     #define READ_CONSTANT() (vm->ck->constants.values[READ_BYTE()])
+    #define READ_STRING() AS_STRING(READ_CONSTANT())
     #define BINARY_OP(valueType, op) \
             do { \
                 if (!IS_NUMBER(peek(vm, 0)) || !IS_NUMBER(peek(vm, 1))) { \
@@ -85,20 +89,46 @@ static InterpretResult run(VM* vm) {
 
         uint8_t instruction;
         switch (instruction = READ_BYTE()) {
-            case OP_CST: 
+            case OP_CONSTANT: 
                 Value constant = READ_CONSTANT();
                 push(vm, constant);
                 break;
-            case OP_NLL: push(vm, NULL_VAL);        break;
-            case OP_TRU: push(vm, BOOL_VAL(true));  break;
-            case OP_FLS: push(vm, BOOL_VAL(false)); break;
-            case OP_EQL: 
+            case OP_NULL: push(vm, NULL_VAL);        break;
+            case OP_TRUE: push(vm, BOOL_VAL(true));  break;
+            case OP_FALSE: push(vm, BOOL_VAL(false)); break;
+            case OP_POP: pop(vm); break;
+            case OP_GET_GLOBAL: {
+                ObjString* name = READ_STRING();
+                Value val;
+                if (!hashTableGet(&vm->globals, name, &val)) {
+                    runtimeError(vm, "Undefined variable '%s'.", name->chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                push(vm, val);
+                break;
+            }
+            case OP_DEF_GLOBAL: {
+                ObjString* name = READ_STRING();
+                hashTableSet(&vm->globals, name, peek(vm, 0));
+                pop(vm);
+                break;
+            }    
+            case OP_SET_GLOBAL: {
+                ObjString* name = READ_STRING();
+                if (hashTableSet(&vm->globals, name, peek(vm, 0))) {
+                    hashTableDel(&vm->globals, name); 
+                    runtimeError(vm, "Undefined variable '%s'.", name->chars);
+                    return INTERPRET_RUNTIME_ERROR;
+                }
+                break;
+            }
+            case OP_EQUAL: 
                 Value b = pop(vm);
                 Value a = pop(vm);
                 push(vm, BOOL_VAL(valuesEqual(a, b)));
                 break;
-            case OP_GTR: BINARY_OP(BOOL_VAL,   >);  break;
-            case OP_LSS: BINARY_OP(BOOL_VAL,   <);  break;
+            case OP_GREATER: BINARY_OP(BOOL_VAL,   >);  break;
+            case OP_LESS: BINARY_OP(BOOL_VAL,   <);  break;
             case OP_ADD: 
                 if (IS_STRING(peek(vm, 0)) && IS_STRING(peek(vm, 1))) {
                     concatenate(vm);
@@ -117,22 +147,26 @@ static InterpretResult run(VM* vm) {
             case OP_NOT:
                 push(vm, BOOL_VAL(isFalsey(pop(vm))));
                 break;
-            case OP_NEG:
+            case OP_NEGATE:
                 if (!IS_NUMBER(peek(vm, 0))) {
                     runtimeError(vm, "Operand must be a number.");
                     return INTERPRET_RUNTIME_ERROR;
                 }
                 push(vm, NUMBER_VAL(-AS_NUMBER(pop(vm))));
                 break;
-            case OP_RET: 
+            case OP_ECHO: 
                 printValue(pop(vm));
                 printf("\n");
+                break;
+            case OP_RETURN: 
+                // Exit interpreter.
                 return INTERPRET_OK;
         }
     }
 
     #undef READ_BYTE
     #undef READ_CONSTANT
+    #undef READ_STRING
     #undef BINARY_OP
 }
 

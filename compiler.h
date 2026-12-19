@@ -25,7 +25,7 @@ typedef enum {
     PREC_PRIMARY
 } Precedence;
 
-typedef void (*ParseFn)(VM* vm, SR* sr, PR* pr);
+typedef void (*ParseFn)(VM* vm, SR* sr, PR* pr, bool canAssign);
 
 typedef struct {
     ParseFn prefix;

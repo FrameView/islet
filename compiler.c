@@ -65,6 +65,16 @@ static void consume(SR* sr, PR* pr, TokenType type, const char* msg) {
 
     errorAtCurrent(pr, msg);
 }
+
+static bool check(PR* pr, TokenType type) {
+    return pr->current.type == type;
+}
+
+static bool match(SR* sr, PR* pr, TokenType type) {
+    if (!check(pr, type)) return false;
+    advance(sr, pr);
+    return true;
+}
 //-------------------------------------------------------------------------------------------------
 
 
@@ -79,7 +89,7 @@ static void emitBytes(PR* pr, uint8_t b1, uint8_t b2) {
 }
 
 static void emitReturn(PR* pr) {
-    emitByte(pr, OP_RET);
+    emitByte(pr, OP_RETURN);
 }
 
 static void endCompiler(PR* pr) {
@@ -94,13 +104,15 @@ static void endCompiler(PR* pr) {
 
 
 //-------------------------------------- FORWARD DECLARATIONS -------------------------------------
+static void statement(VM* vm, SR* sr, PR* pr);
+static void declaration(VM* vm, SR* sr, PR* pr);
 static Rule* getRule(TokenType type);
 static void expression(VM* vm, SR* sr, PR* pr);
 static void parsePrecedence(VM* vm, SR* sr, PR* pr, Precedence precedence);
 //-------------------------------------------------------------------------------------------------
 
 
-//--------------------------------------- PREFIX EXPRESSIONS --------------------------------------
+//---------------------------------------- HELPER FUNCTIONS ---------------------------------------
 static uint8_t makeConstant(PR* pr, Value val) {
     int constant = addConstant(currentChunk(), val);
     if (constant > UINT8_MAX) {
@@ -111,60 +123,87 @@ static uint8_t makeConstant(PR* pr, Value val) {
 }
 
 static void emitConstant(PR* pr, Value val) {
-    emitBytes(pr, OP_CST, makeConstant(pr, val));
+    emitBytes(pr, OP_CONSTANT, makeConstant(pr, val));
 }
 
-static void number(VM* vm, SR* sr, PR* pr) {
+static uint8_t identifierConstant(VM* vm, PR* pr, Token* name) {
+    return makeConstant(pr, OBJECT_VAL(copyString(vm, name->start, name->length)));
+}
+
+static uint8_t parseVariable(VM* vm, SR* sr, PR* pr, const char* errorMsg) {
+    consume(sr, pr, TKN_IDENTIFIER, errorMsg);
+    return identifierConstant(vm, pr, &pr->previous);
+}
+
+static void namedVariable(VM* vm, SR* sr, PR* pr, Token name, bool canAssign) {
+    uint8_t arg = identifierConstant(vm, pr, &name);
+    
+    if (canAssign && match(sr, pr, TKN_EQUAL)) {
+        expression(vm, sr, pr);
+        emitBytes(pr, OP_SET_GLOBAL, arg);
+    } else {
+        emitBytes(pr, OP_GET_GLOBAL, arg);
+    }
+}
+//-------------------------------------------------------------------------------------------------
+
+
+//--------------------------------------- PREFIX EXPRESSIONS --------------------------------------
+static void number(VM* vm, SR* sr, PR* pr, bool canAssign) {
     double val = strtod(pr->previous.start, NULL);
     emitConstant(pr, NUMBER_VAL(val));
 }
 
-static void grouping(VM* vm, SR* sr, PR* pr) {
+static void grouping(VM* vm, SR* sr, PR* pr, bool canAssign) {
     expression(vm, sr, pr);
     consume(sr, pr, TKN_RIGHT_PAREN, "Expect ')' after expression.");
 }
 
-static void unary(VM* vm, SR* sr, PR* pr) {
+static void unary(VM* vm, SR* sr, PR* pr, bool canAssign) {
     TokenType operatorType = pr->previous.type;
 
     parsePrecedence(vm, sr, pr, PREC_UNARY);
 
     switch (operatorType) {
         case TKN_BANG:  emitByte(pr, OP_NOT); break;
-        case TKN_MINUS: emitByte(pr, OP_NEG); break;
+        case TKN_MINUS: emitByte(pr, OP_NEGATE); break;
         default: return; 
     }
 }
 
-static void literal(VM* vm, SR* sr, PR* pr) {
+static void literal(VM* vm, SR* sr, PR* pr, bool canAssign) {
     switch (pr->previous.type) {
-        case TKN_FALSE: emitByte(pr, OP_FLS); break;
-        case TKN_NULL:  emitByte(pr, OP_NLL); break;
-        case TKN_TRUE:  emitByte(pr, OP_TRU); break;
+        case TKN_FALSE: emitByte(pr, OP_FALSE); break;
+        case TKN_NULL:  emitByte(pr, OP_NULL); break;
+        case TKN_TRUE:  emitByte(pr, OP_TRUE); break;
         default: return;
     }
 }
 
-static void string(VM* vm, SR* sr, PR* pr) {
+static void string(VM* vm, SR* sr, PR* pr, bool canAssign) {
     emitConstant(pr, OBJECT_VAL(copyString(vm, 
         pr->previous.start + 1, pr->previous.length - 2)));
+}
+
+static void variable(VM* vm, SR* sr, PR* pr, bool canAssign) {
+    namedVariable(vm, sr, pr, pr->previous, canAssign);
 }
 //-------------------------------------------------------------------------------------------------
 
 
 //--------------------------------------- INFIX EXPRESSIONS ---------------------------------------
-static void binary(VM* vm, SR* sr, PR* pr) {
+static void binary(VM* vm, SR* sr, PR* pr, bool canAssign) {
     TokenType operatorType = pr->previous.type;
     Rule* rule = getRule(operatorType);
     parsePrecedence(vm, sr, pr, (Precedence)(rule->precedence + 1));
 
     switch (operatorType) {
-        case TKN_BANG_EQUAL:    emitBytes(pr, OP_EQL, OP_NOT); break;
-        case TKN_EQUAL_EQUAL:   emitByte(pr,  OP_EQL);         break;
-        case TKN_GREATER:       emitByte(pr,  OP_GTR);         break;
-        case TKN_GREATER_EQUAL: emitBytes(pr, OP_LSS, OP_NOT); break;
-        case TKN_LESS:          emitByte(pr,  OP_LSS);         break;
-        case TKN_LESS_EQUAL:    emitBytes(pr, OP_GTR, OP_NOT); break;
+        case TKN_BANG_EQUAL:    emitBytes(pr, OP_EQUAL, OP_NOT); break;
+        case TKN_EQUAL_EQUAL:   emitByte(pr,  OP_EQUAL);         break;
+        case TKN_GREATER:       emitByte(pr,  OP_GREATER);         break;
+        case TKN_GREATER_EQUAL: emitBytes(pr, OP_LESS, OP_NOT); break;
+        case TKN_LESS:          emitByte(pr,  OP_LESS);         break;
+        case TKN_LESS_EQUAL:    emitBytes(pr, OP_GREATER, OP_NOT); break;
         case TKN_PLUS:          emitByte(pr,  OP_ADD);         break;
         case TKN_MINUS:         emitByte(pr,  OP_SUB);         break;
         case TKN_STAR:          emitByte(pr,  OP_MUL);         break;
@@ -179,8 +218,8 @@ static void binary(VM* vm, SR* sr, PR* pr) {
 Rule rules[] = {
   [TKN_LEFT_PAREN]    = {grouping, NULL,   PREC_NONE},
   [TKN_RIGHT_PAREN]   = {NULL,     NULL,   PREC_NONE},
-  [TKN_LEFT_BRACKET]    = {NULL,     NULL,   PREC_NONE}, 
-  [TKN_RIGHT_BRACKET]   = {NULL,     NULL,   PREC_NONE},
+  [TKN_LEFT_BRACKET]  = {NULL,     NULL,   PREC_NONE}, 
+  [TKN_RIGHT_BRACKET] = {NULL,     NULL,   PREC_NONE},
   [TKN_COMMA]         = {NULL,     NULL,   PREC_NONE},
   [TKN_DOT]           = {NULL,     NULL,   PREC_NONE},
   [TKN_MINUS]         = {unary,    binary, PREC_TERM},
@@ -196,7 +235,7 @@ Rule rules[] = {
   [TKN_GREATER_EQUAL] = {NULL,     binary, PREC_COMPARISON},
   [TKN_LESS]          = {NULL,     binary, PREC_COMPARISON},
   [TKN_LESS_EQUAL]    = {NULL,     binary, PREC_COMPARISON},
-  [TKN_IDENTIFIER]    = {NULL,     NULL,   PREC_NONE},
+  [TKN_IDENTIFIER]    = {variable, NULL,   PREC_NONE},
   [TKN_STRING]        = {string,   NULL,   PREC_NONE},
   [TKN_NUMBER]        = {number,   NULL,   PREC_NONE},
   [TKN_AND]           = {NULL,     NULL,   PREC_NONE},
@@ -232,17 +271,94 @@ static void parsePrecedence(VM* vm, SR* sr, PR* pr, Precedence precedence) {
         error(pr, "Expect expression.");
         return;
     }
-    prefixRule(vm, sr, pr);
+
+    bool canAssign = precedence <= PREC_ASSIGNMENT;
+    prefixRule(vm, sr, pr, canAssign);
 
     while (precedence <= getRule(pr->current.type)->precedence) {
         advance(sr, pr);
         ParseFn infixRule = getRule(pr->previous.type)->infix;
-        infixRule(vm, sr, pr);
-  }
+        infixRule(vm, sr, pr, canAssign);
+    }
+
+    if (canAssign && match(sr, pr, TKN_EQUAL)) {
+        error(pr, "Invalid assignment target.");
+    }
+}
+
+static void defineVariable(PR* pr, uint8_t global) {
+    emitBytes(pr, OP_DEF_GLOBAL, global);
 }
 
 static void expression(VM* vm, SR* sr, PR* pr) {
     parsePrecedence(vm, sr, pr, PREC_ASSIGNMENT);
+}
+
+static void varDeclaration(VM* vm, SR* sr, PR* pr) {
+    uint8_t global = parseVariable(vm, sr, pr, "Expect variable name.");
+
+    if (match(sr, pr, TKN_EQUAL)) {
+        expression(vm, sr, pr);
+    } else {
+        emitByte(pr, OP_NULL);
+    }
+    consume(sr, pr, TKN_SEMICOLON, "Expect ';' after variable declaration.");
+
+    defineVariable(pr, global);
+}
+
+static void expressionStatement(VM* vm, SR* sr, PR* pr) {
+    expression(vm, sr, pr);
+    consume(sr, pr, TKN_SEMICOLON, "Expect ';' after expression.");
+    emitByte(pr, OP_POP);
+}
+
+static void printStatement(VM* vm, SR* sr, PR* pr) {
+    expression(vm, sr, pr);
+    consume(sr, pr, TKN_SEMICOLON, "Expect ';' after value.");
+    emitByte(pr, OP_ECHO);
+}
+
+static void synchronize(SR* sr, PR* pr) {
+    pr->panicMode = false;
+
+    while (pr->current.type != TKN_EOF) {
+        if (pr->previous.type == TKN_SEMICOLON) return;
+        switch (pr->current.type) {
+            case TKN_OBJ:
+            case TKN_FN:
+            case TKN_VAR:
+            case TKN_FOR:
+            case TKN_IF:
+            case TKN_WHILE:
+            case TKN_UNTIL:
+            case TKN_ECHO:
+            case TKN_RET:
+                return;
+
+            default:
+                ; // Do nothing.
+        }
+
+        advance(sr, pr);
+    }
+}
+
+static void declaration(VM* vm, SR* sr, PR* pr) {
+    if (match(sr, pr, TKN_VAR)) {
+        varDeclaration(vm, sr, pr);
+    } else {
+        statement(vm, sr, pr);
+    }
+    if (pr->panicMode) synchronize(sr, pr);
+}
+
+static void statement(VM* vm, SR* sr, PR* pr) {
+    if (match(sr, pr, TKN_ECHO)) {
+        printStatement(vm, sr, pr);
+    } else {
+        expressionStatement(vm, sr, pr);
+    }
 }
 //-------------------------------------------------------------------------------------------------
 
@@ -257,8 +373,11 @@ bool compile(VM* vm, CK* ck, const char* source) {
     pr.panicMode = false;
 
     advance(&sr, &pr);
-    expression(vm, &sr, &pr);
-    consume(&sr, &pr, TKN_EOF, "Expect end of expression.");
+    
+    while (!match(&sr, &pr, TKN_EOF)) {
+        declaration(vm, &sr, &pr);
+    }
+
     endCompiler(&pr);
     return !pr.hadError;
 }

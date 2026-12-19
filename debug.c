@@ -33,20 +33,28 @@ int disassembleInstruction(CK* ck, int offset) {
 
     uint8_t instruction = ck->code[offset];
     switch (instruction) {
-        case OP_CST:
-            return constantInstruction("OP_CST", ck, offset);
-        case OP_NLL:
-            return simpleInstruction("OP_NLL", offset);
-        case OP_TRU:
-            return simpleInstruction("OP_TRU", offset);
-        case OP_FLS:
-            return simpleInstruction("OP_FLS", offset);
-        case OP_EQL:
-            return simpleInstruction("OP_EQL", offset);
-        case OP_GTR:
-            return simpleInstruction("OP_GTR", offset);
-        case OP_LSS:
-            return simpleInstruction("OP_LSS", offset);
+        case OP_CONSTANT:
+            return constantInstruction("OP_CONSTANT", ck, offset);
+        case OP_NULL:
+            return simpleInstruction("OP_NULL", offset);
+        case OP_TRUE:
+            return simpleInstruction("OP_TRUE", offset);
+        case OP_FALSE:
+            return simpleInstruction("OP_FALSE", offset);
+        case OP_POP:
+            return simpleInstruction("OP_POP", offset);
+        case OP_GET_GLOBAL:
+            return constantInstruction("OP_GET_GLOBAL", ck, offset);
+        case OP_DEF_GLOBAL:
+            return constantInstruction("OP_DEF_GLOBAL", ck, offset);
+        case OP_SET_GLOBAL:
+            return constantInstruction("OP_SET_GLOBAL", ck, offset);
+        case OP_EQUAL:
+            return simpleInstruction("OP_EQUAL", offset);
+        case OP_GREATER:
+            return simpleInstruction("OP_GREATER", offset);
+        case OP_LESS:
+            return simpleInstruction("OP_LESS", offset);
         case OP_ADD:
             return simpleInstruction("OP_ADD", offset);
         case OP_SUB:
@@ -57,10 +65,12 @@ int disassembleInstruction(CK* ck, int offset) {
             return simpleInstruction("OP_DIV", offset);    
         case OP_NOT:
             return simpleInstruction("OP_NOT", offset);
-        case OP_NEG:
-            return simpleInstruction("OP_NEG", offset);
-        case OP_RET:
-            return simpleInstruction("OP_RET", offset);
+        case OP_NEGATE:
+            return simpleInstruction("OP_NEGATE", offset);
+        case OP_ECHO:
+            return simpleInstruction("OP_ECHO", offset);
+        case OP_RETURN:
+            return simpleInstruction("OP_RETURN", offset);
         default:
             printf("Unknown opcode %d\n", instruction);
             return offset + 1;  
