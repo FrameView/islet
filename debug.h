@@ -3,7 +3,7 @@
 
 #include "chunk.h"
 
-void disassembleChunk(CK* ck, const char* name);
-int disassembleInstruction(CK* ck, int offset);
+void disassembleChunk(Chunk* chunk, const char* name);
+int disassembleInstruction(Chunk* chunk, int offset);
 
 #endif

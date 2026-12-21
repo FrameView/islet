@@ -32,19 +32,26 @@ typedef enum {
 } TokenType;
 
 typedef struct {
-    const char* start;
-    const char* current;
-    int line;
-} SR;
-
-typedef struct {
     TokenType type;
     const char* start;
     int length;
     int line;
 } Token;
 
-void initScanner(SR* sr, const char* source);
-Token scanToken(SR* sr);
+typedef struct {
+    const char* start;
+    const char* current;
+    int line;
+} Scanner;
+
+typedef struct {
+    Token current;
+    Token previous;
+    bool hadError;
+    bool panicMode;
+} Parser;
+
+void initScanner(Scanner* scanner, const char* source);
+Token scanToken(Scanner* scanner);
 
 #endif

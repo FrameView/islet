@@ -2,18 +2,18 @@
 
 #include "debug.h"
 
-void disassembleChunk(CK* ck, const char* name) {
+void disassembleChunk(Chunk* chunk, const char* name) {
     printf("== %s ==\n", name);
 
-    for (int offset = 0; offset < ck->count;) {
-        offset = disassembleInstruction(ck, offset);
+    for (int offset = 0; offset < chunk->count;) {
+        offset = disassembleInstruction(chunk, offset);
     }
 }
 
-static int constantInstruction(const char* name, CK* ck, int offset) {
-    uint8_t constant = ck->code[offset + 1];
+static int constantInstruction(const char* name, Chunk* chunk, int offset) {
+    uint8_t constant = chunk->code[offset + 1];
     printf("%-16s %4d '", name, constant);
-    printValue(ck->constants.values[constant]);
+    printValue(chunk->constants.values[constant]);
     printf("'\n");
     return offset + 2;
 }
@@ -23,18 +23,18 @@ static int simpleInstruction(const char* name, int offset) {
     return offset + 1;
 }
 
-int disassembleInstruction(CK* ck, int offset) {
+int disassembleInstruction(Chunk* chunk, int offset) {
     printf("%04d ", offset);
-    if (offset > 0 && ck->lines[offset] == ck->lines[offset - 1]) {
+    if (offset > 0 && chunk->lines[offset] == chunk->lines[offset - 1]) {
         printf("   | ");
     } else {
-        printf("%4d ", ck->lines[offset]);
+        printf("%4d ", chunk->lines[offset]);
     }
 
-    uint8_t instruction = ck->code[offset];
+    uint8_t instruction = chunk->code[offset];
     switch (instruction) {
         case OP_CONSTANT:
-            return constantInstruction("OP_CONSTANT", ck, offset);
+            return constantInstruction("OP_CONSTANT", chunk, offset);
         case OP_NULL:
             return simpleInstruction("OP_NULL", offset);
         case OP_TRUE:
@@ -44,11 +44,11 @@ int disassembleInstruction(CK* ck, int offset) {
         case OP_POP:
             return simpleInstruction("OP_POP", offset);
         case OP_GET_GLOBAL:
-            return constantInstruction("OP_GET_GLOBAL", ck, offset);
+            return constantInstruction("OP_GET_GLOBAL", chunk, offset);
         case OP_DEF_GLOBAL:
-            return constantInstruction("OP_DEF_GLOBAL", ck, offset);
+            return constantInstruction("OP_DEF_GLOBAL", chunk, offset);
         case OP_SET_GLOBAL:
-            return constantInstruction("OP_SET_GLOBAL", ck, offset);
+            return constantInstruction("OP_SET_GLOBAL", chunk, offset);
         case OP_EQUAL:
             return simpleInstruction("OP_EQUAL", offset);
         case OP_GREATER:

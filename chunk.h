@@ -31,11 +31,11 @@ typedef struct {
     uint8_t* code;
     int* lines;
     ValueArray constants;
-} CK;
+} Chunk;
 
-void initChunk(CK* ck);
-void freeChunk(CK* ck);
-void writeChunk(CK* ck, uint8_t byte, int line);
-int addConstant(CK* ck, Value val);
+void initChunk(Chunk* chunk);
+void freeChunk(Chunk* chunk);
+void writeChunk(Chunk* chunk, uint8_t byte, int line);
+int addConstant(Chunk* chunk, Value val);
 
 #endif

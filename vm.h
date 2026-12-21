@@ -6,8 +6,14 @@
 
 #define STACK_MAX 256
 
+typedef enum {
+    INTERPRET_OK,
+    INTERPRET_COMPILE_ERROR,
+    INTERPRET_RUNTIME_ERROR
+} InterpretResult;
+
 typedef struct {
-    CK* ck;
+    Chunk* chunk;
     uint8_t* ip;
     Value stack[STACK_MAX];
     Value* stackTop;
@@ -16,16 +22,10 @@ typedef struct {
     Object* objects;
 } VM;
 
-typedef enum {
-    INTERPRET_OK,
-    INTERPRET_COMPILE_ERROR,
-    INTERPRET_RUNTIME_ERROR
-} InterpretResult;
-
 void initVirtualMachine(VM* vm);
 void freeVirtualMachine(VM* vm);
-InterpretResult interpret(VM* vm, const char* source);
 void push(VM* vm, Value val);
 Value pop(VM* vm);
+InterpretResult run(VM* vm);
 
 #endif

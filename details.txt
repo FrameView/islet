@@ -1,19 +1,36 @@
 INCLUDES TREE
 
-main.c    |
-object.h  |
-memory.h  | 
-compiler.h|
-          |vm.h|
-               |htable.h 
-               |chunk.h|  
-                       |value.h|
-                               |common.h
+                                                      main.c        
+                                                         | 
+                                                         |
+                                                         |             
+                                                     compiler.h
+                                                         |
+                                                         |
+                                                         |
+                                                   interpreter.h                object.h
+                                              ___________|___________              |              
+                                              |                     |              |              
+                                              |                     |______________|
+                                              |                     |
+                         debug.h          scanner.h               vm.h
+                            |                            ___________|___________
+                            |                            |                     |
+                            |____________________________|                     |
+                                                         |                     |
+                                                      chunk.h               htable.h
+                                                         |                     |
+                                                         |_____________________| 
+                                                         |                                                         
+                                                      value.h
+                                                         |
+                                                         |
+                                                         |
+                                                      common.h
+
+
 
 ALIASES
 
-CK = Chunk
-PR = Parser
-SR = Scanner
 HT = Hash Table
 VM = Virtual Machine

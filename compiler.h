@@ -1,15 +1,7 @@
 #ifndef islet_compiler_h
 #define islet_compiler_h
 
-#include "vm.h"
-#include "scanner.h"
-
-typedef struct {
-    Token current;
-    Token previous;
-    bool hadError;
-    bool panicMode;
-} PR;
+#include "interpreter.h"
 
 typedef enum {
     PREC_NONE,
@@ -25,7 +17,7 @@ typedef enum {
     PREC_PRIMARY
 } Precedence;
 
-typedef void (*ParseFn)(VM* vm, SR* sr, PR* pr, bool canAssign);
+typedef void (*ParseFn)(Interpreter* I, bool canAssign);
 
 typedef struct {
     ParseFn prefix;
@@ -33,6 +25,6 @@ typedef struct {
     Precedence precedence;
 } Rule;
 
-bool compile(VM* vm, CK* ck, const char* source);
+InterpretResult interpret(Interpreter* I, const char* source);
 
 #endif

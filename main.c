@@ -4,9 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "vm.h"
+#include "compiler.h"
 
-static void repl(VM* vm) {
+static void repl(Interpreter* I) {
     char line[1024];
     for (;;) {
         printf("> ");
@@ -14,7 +14,7 @@ static void repl(VM* vm) {
             printf("\n");
             break;
         }
-        interpret(vm, line);
+        interpret(I, line);
     }
 }
 
@@ -46,9 +46,9 @@ static char* readFile(const char* path) {
     return buffer;
 }
 
-static void runFile(VM* vm, const char* path) {
+static void runFile(Interpreter* I, const char* path) {
     char* source = readFile(path);
-    InterpretResult result = interpret(vm, source);
+    InterpretResult result = interpret(I, source);
     free(source);
 
     if (result == INTERPRET_COMPILE_ERROR) exit(65);
@@ -56,18 +56,18 @@ static void runFile(VM* vm, const char* path) {
 }
 
 int main(int argc, const char* argv[]) {
-    VM vm;
-    initVirtualMachine(&vm);
+    Interpreter I;
+    initVirtualMachine(&I.vm);
 
     if (argc == 1) {
-        repl(&vm);
+        repl(&I);
     } else if (argc == 2) {
-        runFile(&vm, argv[1]);
+        runFile(&I, argv[1]);
     } else {
         fprintf(stderr, "Usage: neptunium [path]\n");
         exit(64);
     }
 
-    freeVirtualMachine(&vm);
+    freeVirtualMachine(&I.vm);
     return 0;
 }

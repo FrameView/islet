@@ -3,7 +3,6 @@
 #include <string.h>
 
 #include "memory.h"
-#include "compiler.h"
 #include "debug.h"
 #include "object.h"
 
@@ -18,8 +17,8 @@ static void runtimeError(VM* vm, const char* format, ...) {
     va_end(args);
     fputs("\n", stderr);
 
-    size_t instruction = vm->ip - vm->ck->code - 1;
-    int line = vm->ck->lines[instruction];
+    size_t instruction = vm->ip - vm->chunk->code - 1;
+    int line = vm->chunk->lines[instruction];
     fprintf(stderr, "[line %d] in script\n", line);
     resetStack(vm);
 }
@@ -30,6 +29,25 @@ void initVirtualMachine(VM* vm) {
 
     initHashTable(&vm->globals);
     initHashTable(&vm->strings);
+}
+
+static void freeObject(Object* object) {
+    switch (object->type) {
+        case OBJ_STRING: 
+            ObjString* string = (ObjString*)object;
+            FREE_ARRAY(char, string->chars, string->length + 1);
+            FREE(ObjString, object);
+            break;
+    }
+}
+
+static void freeObjects(VM* vm) {
+    Object* object = vm->objects;
+    while (object != NULL) {
+        Object* next = object->next;
+        freeObject(object);
+        object = next;
+    }
 }
 
 void freeVirtualMachine(VM* vm) {
@@ -60,9 +78,9 @@ static void concatenate(VM* vm) {
     push(vm, OBJECT_VAL(result));
 }
 
-static InterpretResult run(VM* vm) {
+InterpretResult run(VM* vm) {
     #define READ_BYTE() (*vm->ip++)
-    #define READ_CONSTANT() (vm->ck->constants.values[READ_BYTE()])
+    #define READ_CONSTANT() (vm->chunk->constants.values[READ_BYTE()])
     #define READ_STRING() AS_STRING(READ_CONSTANT())
     #define BINARY_OP(valueType, op) \
             do { \
@@ -84,7 +102,7 @@ static InterpretResult run(VM* vm) {
                 printf(" ]");
             }
             printf("\n");
-            disassembleInstruction(vm->ck, (int)(vm->ip - vm->ck->code));
+            disassembleInstruction(vm->chunk, (int)(vm->ip - vm->chunk->code));
         #endif    
 
         uint8_t instruction;
@@ -168,24 +186,6 @@ static InterpretResult run(VM* vm) {
     #undef READ_CONSTANT
     #undef READ_STRING
     #undef BINARY_OP
-}
-
-InterpretResult interpret(VM* vm, const char* source) {
-    CK ck;
-    initChunk(&ck);
-
-    if (!compile(vm, &ck, source)) {
-        freeChunk(&ck);
-        return INTERPRET_COMPILE_ERROR;
-    }
-
-    vm->ck = &ck;
-    vm->ip = vm->ck->code;
-
-    InterpretResult result = run(vm);
-
-    freeChunk(&ck);
-    return result;
 }
 
 void push(VM* vm, Value val) {

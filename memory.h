@@ -1,8 +1,6 @@
 #ifndef islet_memory_h
 #define islet_memory_h
 
-#include "vm.h"
-
 #define ALLOCATE(type, count) \
     (type*)reallocate(NULL, 0, sizeof(type) * (count))
 
@@ -19,6 +17,5 @@
     reallocate(pointer, sizeof(type) * (oldCount), 0)
 
 void* reallocate(void* pointer, size_t oldSize, size_t newSize);
-void freeObjects(VM* vm);
 
 #endif
