@@ -1,7 +1,7 @@
 #ifndef islet_htable_h
 #define islet_htable_h
 
-#include "value.h"
+#include "debug.h"
 
 typedef struct {
     ObjString* key;

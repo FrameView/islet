@@ -1,10 +1,7 @@
 //islet birth date: 19/11/2026
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
-#include "compiler.h"
+#include "pipeline.h"
 
 static void repl(Interpreter* I) {
     char line[1024];

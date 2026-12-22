@@ -1,0 +1,34 @@
+INCLUDES TREE
+
+                                                      main.c        
+                                                         | 
+                                                         |   
+                                                     pipeline.h
+                                                         |
+                                                         |
+                                                   interpreter.h                
+                                              ___________|___________                            
+                                              |                     |                            
+                                              |                     |
+                                           parser.h              object.h
+                                              |                     |
+                                              |                     |
+                                          scanner.h               vm.h
+                                              |                     |
+                                              |                     |
+                                           token.h               htable.h
+                                              |                     |
+                                              |                     |     
+                                              |                  debug.h
+                                              |                     |
+                                              |                     |                     
+                                              |                  chunk.h               
+                                              |                     |                     
+                                              |                     |                                                     
+                                              |                  value.h
+                                              |                     |                     
+                                              |                     |                                                     
+                                              |                  memory.h                                              
+                                              |_____________________|
+                                                                    |
+                                                                 common.h

@@ -1,75 +1,35 @@
-#include <stdio.h>
-#include <stdlib.h>
-
-#include "compiler.h"
-#include "object.h"
-
-#ifdef DEBUG_PRINT_CODE
-#include "debug.h"
-#endif
-
-//----------------------------------------- SYNTAX ERRORS -----------------------------------------
-static void errorAt(Interpreter* I, Token* tkn, const char* msg) {
-    if (I->parser.panicMode) return;
-    I->parser.panicMode = true;
-    fprintf(stderr, "[line %d] Error", tkn->line);
-
-    if (tkn->type == TKN_EOF) {
-        fprintf(stderr, " at end");
-    } else if (tkn->type == TKN_ERR) {
-        
-    } else {
-        fprintf(stderr, " at '%.*s'", tkn->length, tkn->start);
-    }
-
-    fprintf(stderr, ": %s\n", msg);
-    I->parser.hadError = true;
-}
-
-static void error(Interpreter* I, const char* msg) {
-    errorAt(I, &I->parser.previous, msg);
-}
-
-static void errorAtCurrent(Interpreter* I, const char* msg) {
-    errorAt(I, &I->parser.current, msg);
-}
-//-------------------------------------------------------------------------------------------------
+#include "pipeline.h"
 
 
-//---------------------------------------- PARSING TOKENS -----------------------------------------
-static void advance(Interpreter* I) {
-    I->parser.previous = I->parser.current;
+typedef enum {
+    PREC_NONE,
+    PREC_ASSIGNMENT,  // =
+    PREC_OR,          // or
+    PREC_AND,         // and
+    PREC_EQUALITY,    // == !=
+    PREC_COMPARISON,  // < > <= >=
+    PREC_TERM,        // + -
+    PREC_FACTOR,      // * /
+    PREC_UNARY,       // ! -
+    PREC_CALL,        // . ()
+    PREC_PRIMARY
+} Precedence;
 
-    for (;;) {
-        I->parser.current = scanToken(&I->scanner);
-        if (I->parser.current.type != TKN_ERR) break;
+typedef void (*ParseFn)(Interpreter* I, bool canAssign);
 
-        errorAtCurrent(I, I->parser.current.start);
-    }
-}
+typedef struct {
+    ParseFn prefix;
+    ParseFn infix;
+    Precedence precedence;
+} Rule;
 
-static void consume(Interpreter* I, TokenType type, const char* msg) {
-    if (I->parser.current.type == type) {
-        advance(I);
-        return;
-    }
-
-    errorAtCurrent(I, msg);
-}
-
-static bool check(Interpreter* I, TokenType type) {
-    return I->parser.current.type == type;
-}
-
-static bool match(Interpreter* I, TokenType type) {
-    if (!check(I, type)) return false;
-    advance(I);
-    return true;
-}
-//-------------------------------------------------------------------------------------------------
+static void statement(Interpreter* I);
+static void declaration(Interpreter* I);
+static Rule* getRule(TokenType type);
+static void expression(Interpreter* I);
+static void parsePrecedence(Interpreter* I, Precedence precedence);
 
 
-//--------------------------------------- EMITTING BYTECODE ---------------------------------------
 static void emitByte(Interpreter* I, uint8_t byte) {
     writeChunk(&I->chunk, byte, I->parser.previous.line);
 }
@@ -91,23 +51,13 @@ static void endCompiler(Interpreter* I) {
     }
 #endif
 }
-//-------------------------------------------------------------------------------------------------
 
 
-//-------------------------------------- FORWARD DECLARATIONS -------------------------------------
-static void statement(Interpreter* I);
-static void declaration(Interpreter* I);
-static Rule* getRule(TokenType type);
-static void expression(Interpreter* I);
-static void parsePrecedence(Interpreter* I, Precedence precedence);
-//-------------------------------------------------------------------------------------------------
 
-
-//---------------------------------------- HELPER FUNCTIONS ---------------------------------------
 static uint8_t makeConstant(Interpreter* I, Value val) {
     int constant = addConstant(&I->chunk, val);
     if (constant > UINT8_MAX) {
-        error(I, "Too many constants in one chunk.");
+        error(&I->parser, "Too many constants in one chunk.");
         return 0;
     }
     return (uint8_t)constant;
@@ -122,21 +72,20 @@ static uint8_t identifierConstant(Interpreter* I, Token* name) {
 }
 
 static uint8_t parseVariable(Interpreter* I, const char* errorMsg) {
-    consume(I, TKN_IDENTIFIER, errorMsg);
+    consume(&I->parser, TKN_IDENTIFIER, errorMsg);
     return identifierConstant(I, &I->parser.previous);
 }
 
 static void namedVariable(Interpreter* I, Token name, bool canAssign) {
     uint8_t arg = identifierConstant(I, &name);
     
-    if (canAssign && match(I, TKN_EQUAL)) {
+    if (canAssign && match(&I->parser, TKN_EQUAL)) {
         expression(I);
         emitBytes(I, OP_SET_GLOBAL, arg);
     } else {
         emitBytes(I, OP_GET_GLOBAL, arg);
     }
 }
-//-------------------------------------------------------------------------------------------------
 
 
 //--------------------------------------- PREFIX EXPRESSIONS --------------------------------------
@@ -147,7 +96,7 @@ static void number(Interpreter* I, bool canAssign) {
 
 static void grouping(Interpreter* I, bool canAssign) {
     expression(I);
-    consume(I, TKN_RIGHT_PAREN, "Expect ')' after expression.");
+    consume(&I->parser, TKN_RIGHT_PAREN, "Expect ')' after expression.");
 }
 
 static void unary(Interpreter* I, bool canAssign) {
@@ -205,8 +154,7 @@ static void binary(Interpreter* I, bool canAssign) {
 //-------------------------------------------------------------------------------------------------
 
 
-//--------------------------------------------- RULES ---------------------------------------------
-Rule rules[] = {
+static Rule rules[] = {
   [TKN_LEFT_PAREN]    = {grouping, NULL,   PREC_NONE},
   [TKN_RIGHT_PAREN]   = {NULL,     NULL,   PREC_NONE},
   [TKN_LEFT_BRACKET]  = {NULL,     NULL,   PREC_NONE}, 
@@ -255,11 +203,11 @@ static Rule* getRule(TokenType type) {
 }
 
 static void parsePrecedence(Interpreter* I, Precedence precedence) {
-    advance(I);
+    advance(&I->parser);
 
     ParseFn prefixRule = getRule(I->parser.previous.type)->prefix;
     if (prefixRule == NULL) {
-        error(I, "Expect expression.");
+        error(&I->parser, "Expect expression.");
         return;
     }
 
@@ -267,13 +215,13 @@ static void parsePrecedence(Interpreter* I, Precedence precedence) {
     prefixRule(I, canAssign);
 
     while (precedence <= getRule(I->parser.current.type)->precedence) {
-        advance(I);
+        advance(&I->parser);
         ParseFn infixRule = getRule(I->parser.previous.type)->infix;
         infixRule(I, canAssign);
     }
 
-    if (canAssign && match(I, TKN_EQUAL)) {
-        error(I, "Invalid assignment target.");
+    if (canAssign && match(&I->parser, TKN_EQUAL)) {
+        error(&I->parser, "Invalid assignment target.");
     }
 }
 
@@ -288,88 +236,58 @@ static void expression(Interpreter* I) {
 static void varDeclaration(Interpreter* I) {
     uint8_t global = parseVariable(I, "Expect variable name.");
 
-    if (match(I, TKN_EQUAL)) {
+    if (match(&I->parser, TKN_EQUAL)) {
         expression(I);
     } else {
         emitByte(I, OP_NULL);
     }
-    consume(I, TKN_SEMICOLON, "Expect ';' after variable declaration.");
+    consume(&I->parser, TKN_SEMICOLON, "Expect ';' after variable declaration.");
 
     defineVariable(I, global);
 }
 
 static void expressionStatement(Interpreter* I) {
     expression(I);
-    consume(I, TKN_SEMICOLON, "Expect ';' after expression.");
+    consume(&I->parser, TKN_SEMICOLON, "Expect ';' after expression.");
     emitByte(I, OP_POP);
 }
 
 static void printStatement(Interpreter* I) {
     expression(I);
-    consume(I, TKN_SEMICOLON, "Expect ';' after value.");
+    consume(&I->parser, TKN_SEMICOLON, "Expect ';' after value.");
     emitByte(I, OP_ECHO);
 }
 
-static void synchronize(Interpreter* I) {
-    I->parser.panicMode = false;
-
-    while (I->parser.current.type != TKN_EOF) {
-        if (I->parser.previous.type == TKN_SEMICOLON) return;
-        switch (I->parser.current.type) {
-            case TKN_OBJ:
-            case TKN_FN:
-            case TKN_VAR:
-            case TKN_FOR:
-            case TKN_IF:
-            case TKN_WHILE:
-            case TKN_UNTIL:
-            case TKN_ECHO:
-            case TKN_RET:
-                return;
-
-            default:
-                ; // Do nothing.
-        }
-
-        advance(I);
-    }
-}
-
 static void declaration(Interpreter* I) {
-    if (match(I, TKN_VAR)) {
+    if (match(&I->parser, TKN_VAR)) {
         varDeclaration(I);
     } else {
         statement(I);
     }
-    if (I->parser.panicMode) synchronize(I);
+    if (I->parser.panicMode) synchronize(&I->parser);
 }
 
 static void statement(Interpreter* I) {
-    if (match(I, TKN_ECHO)) {
+    if (match(&I->parser, TKN_ECHO)) {
         printStatement(I);
     } else {
         expressionStatement(I);
     }
 }
-//-------------------------------------------------------------------------------------------------
 
 
-//-------------------------------------------- COMPILER -------------------------------------------
 static bool compile(Interpreter* I, const char* source) {
-    initScanner(&I->scanner, source);
-    I->parser.hadError = false;
-    I->parser.panicMode = false;
+    initParser(&I->parser, source);
 
-    advance(I);
+    advance(&I->parser);
     
-    while (!match(I, TKN_EOF)) {
+    while (!match(&I->parser, TKN_EOF)) {
         declaration(I);
     }
 
     endCompiler(I);
     return !I->parser.hadError;
 }
-//-------------------------------------------------------------------------------------------------
 
 
 InterpretResult interpret(Interpreter* I, const char* source) {

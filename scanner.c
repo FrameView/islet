@@ -1,8 +1,4 @@
-#include <stdio.h>
-#include <string.h>
-
 #include "scanner.h"
-#include "common.h"
 
 void initScanner(Scanner* scanner, const char* source) {
     scanner->start = source;

@@ -1,7 +1,7 @@
 #ifndef islet_value_h
 #define islet_value_h
 
-#include "common.h"
+#include "memory.h"
 
 typedef struct Object Object;
 typedef struct ObjString ObjString;

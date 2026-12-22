@@ -1,7 +1,6 @@
 #ifndef islet_vm_h
 #define islet_vm_h
 
-#include "chunk.h"
 #include "htable.h"
 
 #define STACK_MAX 256

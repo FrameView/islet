@@ -1,8 +1,5 @@
-#include <stdio.h>
-#include <string.h>
-
 #include "object.h"
-#include "memory.h"
+
 
 #define ALLOCATE_OBJECT(vmPointer, type, objectType) \
     (type*)allocateObject(vmPointer, sizeof(type), objectType)

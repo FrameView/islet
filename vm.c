@@ -1,9 +1,3 @@
-#include <stdarg.h>
-#include <stdio.h>
-#include <string.h>
-
-#include "memory.h"
-#include "debug.h"
 #include "object.h"
 
 static void resetStack(VM* vm) {

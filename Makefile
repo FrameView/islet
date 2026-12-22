@@ -1,4 +1,4 @@
-SRC = chunk.c compiler.c debug.c htable.c main.c memory.c object.c scanner.c value.c vm.c
+SRC = chunk.c debug.c htable.c main.c memory.c object.c parser.c pipeline.c scanner.c value.c vm.c
 OBJ = $(SRC:%.c=build/%.o)
 TARGET = build/islet
 

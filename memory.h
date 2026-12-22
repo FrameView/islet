@@ -1,6 +1,8 @@
 #ifndef islet_memory_h
 #define islet_memory_h
 
+#include "common.h"
+
 #define ALLOCATE(type, count) \
     (type*)reallocate(NULL, 0, sizeof(type) * (count))
 
