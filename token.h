@@ -1,12 +1,12 @@
 #ifndef islet_token_h
 #define islet_token_h
 
-#include "common.h"
+#include "chunk.h"
 
 typedef enum {
     // Single-character tokens.
     TKN_LEFT_PAREN, TKN_RIGHT_PAREN,
-    TKN_LEFT_BRACKET, TKN_RIGHT_BRACKET,
+    TKN_BLOCK_START, TKN_BLOCK_END,
     TKN_COMMA, TKN_DOT, TKN_MINUS, TKN_PLUS,
     TKN_SEMICOLON, TKN_SLASH, TKN_STAR,
     // One or two character tokens.

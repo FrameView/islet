@@ -10,25 +10,26 @@ INCLUDES TREE
                                               ___________|___________                            
                                               |                     |                            
                                               |                     |
-                                           parser.h              object.h
+                                         compiler.h              object.h
                                               |                     |
                                               |                     |
-                                          scanner.h               vm.h
+                                           parser.h               vm.h
                                               |                     |
                                               |                     |
-                                           token.h               htable.h
+                                          scanner.h              htable.h
                                               |                     |
                                               |                     |     
-                                              |                  debug.h
-                                              |                     |
-                                              |                     |                     
-                                              |                  chunk.h               
-                                              |                     |                     
-                                              |                     |                                                     
-                                              |                  value.h
-                                              |                     |                     
-                                              |                     |                                                     
-                                              |                  memory.h                                              
-                                              |_____________________|
-                                                                    |
-                                                                 common.h
+                                           token.h               debug.h
+                                              |_____________________|      
+                                                         |           
+                                                         |    
+                                                      chunk.h               
+                                                         |                     
+                                                         |                                                     
+                                                      value.h
+                                                         |                     
+                                                         |                                                     
+                                                      memory.h                                              
+                                                         |
+                                                         |
+                                                      common.h

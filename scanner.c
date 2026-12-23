@@ -180,8 +180,8 @@ Token scanToken(Scanner* scanner) {
     switch (c) {
         case '(': return makeToken(scanner, TKN_LEFT_PAREN);
         case ')': return makeToken(scanner, TKN_RIGHT_PAREN);
-        case '[': return makeToken(scanner, TKN_LEFT_BRACKET);
-        case ']': return makeToken(scanner, TKN_RIGHT_BRACKET);
+        case '[': return makeToken(scanner, TKN_BLOCK_START);
+        case ']': return makeToken(scanner, TKN_BLOCK_END);
         case ';': return makeToken(scanner, TKN_SEMICOLON);
         case ',': return makeToken(scanner, TKN_COMMA);
         case '.': return makeToken(scanner, TKN_DOT);

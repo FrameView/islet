@@ -51,7 +51,7 @@ void consume(Parser* parser, TokenType type, const char* msg) {
     errorAtCurrent(parser, msg);
 }
 
-static bool check(Parser* parser, TokenType type) {
+bool check(Parser* parser, TokenType type) {
     return parser->current.type == type;
 }
 

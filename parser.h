@@ -15,6 +15,7 @@ void initParser(Parser* parser, const char* source);
 void error(Parser* parser, const char* msg);
 void advance(Parser* parser);
 void consume(Parser* parser, TokenType type, const char* msg);
+bool check(Parser* parser, TokenType type);
 bool match(Parser* parser, TokenType type);
 void synchronize(Parser* parser);
 
