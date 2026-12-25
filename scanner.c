@@ -137,6 +137,7 @@ static TokenType identifierType(Scanner* scanner) {
                 }
             }
             break;
+        case 'g': return checkKeyword(scanner, 1, 3, "oto", TKN_GOTO);    
         case 'i': return checkKeyword(scanner, 1, 1, "f", TKN_IF);
         case 'n': return checkKeyword(scanner, 1, 3, "ull", TKN_NULL);
         case 'o':
@@ -180,13 +181,15 @@ Token scanToken(Scanner* scanner) {
     switch (c) {
         case '(': return makeToken(scanner, TKN_LEFT_PAREN);
         case ')': return makeToken(scanner, TKN_RIGHT_PAREN);
-        case '[': return makeToken(scanner, TKN_BLOCK_START);
-        case ']': return makeToken(scanner, TKN_BLOCK_END);
+        case '{': return makeToken(scanner, TKN_BLOCK_START);
+        case '}': return makeToken(scanner, TKN_BLOCK_END);
         case ';': return makeToken(scanner, TKN_SEMICOLON);
         case ',': return makeToken(scanner, TKN_COMMA);
         case '.': return makeToken(scanner, TKN_DOT);
-        case '-': return makeToken(scanner, TKN_MINUS);
-        case '+': return makeToken(scanner, TKN_PLUS);
+        case '-': return makeToken(scanner, 
+            match(scanner, '-') ? TKN_DECREMENT : TKN_MINUS);
+        case '+': return makeToken(scanner, 
+            match(scanner, '+') ? TKN_INCREMENT : TKN_PLUS);
         case '/': return makeToken(scanner, TKN_SLASH);
         case '*': return makeToken(scanner, TKN_STAR);
         case '!': return makeToken(scanner, 

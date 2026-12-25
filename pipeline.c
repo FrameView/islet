@@ -44,6 +44,13 @@ static uint8_t parseVariable(Interpreter* I, const char* errorMsg) {
     return identifierConstant(I, &I->compiler.parser.previous);
 }
 
+static void emitStep(Interpreter* I, uint8_t getOp, uint8_t setOp, uint8_t arg, uint8_t operation) {
+    emitBytes(&I->compiler, getOp, arg);
+    emitConstant(&I->compiler, NUMBER_VAL(1));
+    emitByte(&I->compiler, operation);//Add or Substract by 1 , depending on increment/decrement
+    emitBytes(&I->compiler, setOp, arg);
+}
+
 static void namedVariable(Interpreter* I, Token name, bool canAssign) {
     
     uint8_t getOp, setOp;
@@ -60,6 +67,10 @@ static void namedVariable(Interpreter* I, Token name, bool canAssign) {
     if (canAssign && match(&I->compiler.parser, TKN_EQUAL)) {
         expression(I);
         emitBytes(&I->compiler, setOp, (uint8_t)arg);
+    } else if (canAssign && match(&I->compiler.parser, TKN_INCREMENT)) {
+        emitStep(I, getOp, setOp, (uint8_t)arg, OP_ADD);
+    } else if (canAssign && match(&I->compiler.parser, TKN_DECREMENT)) {
+        emitStep(I, getOp, setOp, (uint8_t)arg, OP_SUB);
     } else {
         emitBytes(&I->compiler, getOp, (uint8_t)arg);
     }
@@ -117,18 +128,36 @@ static void binary(Interpreter* I, bool canAssign) {
     parsePrecedence(I, (Precedence)(rule->precedence + 1));
 
     switch (operatorType) {
-        case TKN_BANG_EQUAL:    emitBytes(&I->compiler, OP_EQUAL, OP_NOT); break;
-        case TKN_EQUAL_EQUAL:   emitByte(&I->compiler,  OP_EQUAL);         break;
+        case TKN_BANG_EQUAL:    emitBytes(&I->compiler, OP_EQUAL, OP_NOT);   break;
+        case TKN_EQUAL_EQUAL:   emitByte(&I->compiler,  OP_EQUAL);           break;
         case TKN_GREATER:       emitByte(&I->compiler,  OP_GREATER);         break;
-        case TKN_GREATER_EQUAL: emitBytes(&I->compiler, OP_LESS, OP_NOT); break;
-        case TKN_LESS:          emitByte(&I->compiler,  OP_LESS);         break;
+        case TKN_GREATER_EQUAL: emitBytes(&I->compiler, OP_LESS, OP_NOT);    break;
+        case TKN_LESS:          emitByte(&I->compiler,  OP_LESS);            break;
         case TKN_LESS_EQUAL:    emitBytes(&I->compiler, OP_GREATER, OP_NOT); break;
-        case TKN_PLUS:          emitByte(&I->compiler,  OP_ADD);         break;
-        case TKN_MINUS:         emitByte(&I->compiler,  OP_SUB);         break;
-        case TKN_STAR:          emitByte(&I->compiler,  OP_MUL);         break;
-        case TKN_SLASH:         emitByte(&I->compiler,  OP_DIV);         break;
+        case TKN_PLUS:          emitByte(&I->compiler,  OP_ADD);             break;
+        case TKN_MINUS:         emitByte(&I->compiler,  OP_SUB);             break;
+        case TKN_STAR:          emitByte(&I->compiler,  OP_MUL);             break;
+        case TKN_SLASH:         emitByte(&I->compiler,  OP_DIV);             break;
         default: return;
     }
+}
+
+static void and_(Interpreter* I, bool canAssign) {
+    int endJump = emitJump(&I->compiler, OP_JUMP_IF_FALSE);
+
+    emitByte(&I->compiler, OP_POP);
+    parsePrecedence(I, PREC_AND);
+
+    patchJump(&I->compiler, endJump);
+}
+
+static void or_(Interpreter* I, bool canAssign) {
+    int endJump = emitJump(&I->compiler, OP_JUMP_IF_TRUE);
+
+    emitByte(&I->compiler, OP_POP);
+    parsePrecedence(I, PREC_OR);
+
+    patchJump(&I->compiler, endJump);
 }
 //-------------------------------------------------------------------------------------------------
 
@@ -136,8 +165,8 @@ static void binary(Interpreter* I, bool canAssign) {
 static Rule rules[] = {
   [TKN_LEFT_PAREN]    = {grouping, NULL,   PREC_NONE},
   [TKN_RIGHT_PAREN]   = {NULL,     NULL,   PREC_NONE},
-  [TKN_BLOCK_START]  = {NULL,     NULL,   PREC_NONE}, 
-  [TKN_BLOCK_END] = {NULL,     NULL,   PREC_NONE},
+  [TKN_BLOCK_START]   = {NULL,     NULL,   PREC_NONE}, 
+  [TKN_BLOCK_END]     = {NULL,     NULL,   PREC_NONE},
   [TKN_COMMA]         = {NULL,     NULL,   PREC_NONE},
   [TKN_DOT]           = {NULL,     NULL,   PREC_NONE},
   [TKN_MINUS]         = {unary,    binary, PREC_TERM},
@@ -149,6 +178,8 @@ static Rule rules[] = {
   [TKN_BANG_EQUAL]    = {NULL,     binary, PREC_EQUALITY},
   [TKN_EQUAL]         = {NULL,     NULL,   PREC_NONE},
   [TKN_EQUAL_EQUAL]   = {NULL,     binary, PREC_EQUALITY},
+  [TKN_INCREMENT]     = {NULL,     NULL,   PREC_NONE},
+  [TKN_DECREMENT]     = {NULL,     NULL,   PREC_NONE},
   [TKN_GREATER]       = {NULL,     binary, PREC_COMPARISON},
   [TKN_GREATER_EQUAL] = {NULL,     binary, PREC_COMPARISON},
   [TKN_LESS]          = {NULL,     binary, PREC_COMPARISON},
@@ -156,17 +187,18 @@ static Rule rules[] = {
   [TKN_IDENTIFIER]    = {variable, NULL,   PREC_NONE},
   [TKN_STRING]        = {string,   NULL,   PREC_NONE},
   [TKN_NUMBER]        = {number,   NULL,   PREC_NONE},
-  [TKN_AND]           = {NULL,     NULL,   PREC_NONE},
+  [TKN_AND]           = {NULL,     and_,   PREC_AND},
   [TKN_BASE]          = {NULL,     NULL,   PREC_NONE},
   [TKN_ECHO]          = {NULL,     NULL,   PREC_NONE},
   [TKN_ELSE]          = {NULL,     NULL,   PREC_NONE},
   [TKN_FALSE]         = {literal,  NULL,   PREC_NONE},
   [TKN_FN]            = {NULL,     NULL,   PREC_NONE},
   [TKN_FOR]           = {NULL,     NULL,   PREC_NONE},
+  [TKN_GOTO]          = {NULL,     NULL,   PREC_NONE},
   [TKN_IF]            = {NULL,     NULL,   PREC_NONE},
   [TKN_NULL]          = {literal,  NULL,   PREC_NONE},
   [TKN_OBJ]           = {NULL,     NULL,   PREC_NONE},
-  [TKN_OR]            = {NULL,     NULL,   PREC_NONE},
+  [TKN_OR]            = {NULL,     or_,    PREC_OR},
   [TKN_RET]           = {NULL,     NULL,   PREC_NONE},
   [TKN_THIS]          = {NULL,     NULL,   PREC_NONE},
   [TKN_TRUE]          = {literal,  NULL,   PREC_NONE},
@@ -208,40 +240,10 @@ static void expression(Interpreter* I) {
     parsePrecedence(I, PREC_ASSIGNMENT);
 }
 
-
-
-static void printStatement(Interpreter* I) {
-    expression(I);
-    consume(&I->compiler.parser, TKN_SEMICOLON, "Expect ';' after value.");
-    emitByte(&I->compiler, OP_ECHO);
-}
-
-
-static void block(Interpreter* I) {
-    while (!check(&I->compiler.parser, TKN_BLOCK_END) && !check(&I->compiler.parser, TKN_EOF)) {
-        declaration(I);
-    }
-
-    consume(&I->compiler.parser, TKN_BLOCK_END, "Expect ']' after block.");
-}
-
-
 static void expressionStatement(Interpreter* I) {
     expression(I);
     consume(&I->compiler.parser, TKN_SEMICOLON, "Expect ';' after expression.");
     emitByte(&I->compiler, OP_POP);
-}
-
-static void statement(Interpreter* I) {
-    if (match(&I->compiler.parser, TKN_ECHO)) {
-        printStatement(I);
-    } else if (match(&I->compiler.parser, TKN_BLOCK_START)) {
-        beginScope(&I->compiler);
-        block(I);
-        endScope(&I->compiler);
-    } else {
-        expressionStatement(I);
-    }
 }
 
 static void varDeclaration(Interpreter* I) {
@@ -255,6 +257,158 @@ static void varDeclaration(Interpreter* I) {
     consume(&I->compiler.parser, TKN_SEMICOLON, "Expect ';' after variable declaration.");
 
     defineVariable(&I->compiler, global);
+}
+
+
+
+static void echoStatement(Interpreter* I) {
+    expression(I);
+    consume(&I->compiler.parser, TKN_SEMICOLON, "Expect ';' after value.");
+    emitByte(&I->compiler, OP_ECHO);
+}
+
+
+static void ifStatement(Interpreter* I) {
+    consume(&I->compiler.parser, TKN_LEFT_PAREN, "Expect '(' after 'if' keyword.");
+    expression(I);//compile condition expression
+    consume(&I->compiler.parser, TKN_RIGHT_PAREN, "Expect ')' after condition."); 
+
+    int thenJump = emitJump(&I->compiler, OP_JUMP_IF_FALSE);
+    //write conditional jump with placeholder offset
+
+    emitByte(&I->compiler, OP_POP);
+    //discard condition value before then branch if condition was truthy
+
+    statement(I);
+    //then body
+
+    int elseJump = emitJump(&I->compiler, OP_JUMP);
+    //write unconditional jump with placeholder offset
+
+    patchJump(&I->compiler, thenJump);
+    //update placeholder with exact conditional jump offset size
+
+    emitByte(&I->compiler, OP_POP);
+    //otherwise discard condition value before else branch
+    //every if statement has an implicit else branch even if the user didn’t create it
+
+    if (match(&I->compiler.parser, TKN_ELSE)) statement(I); 
+    //else body
+
+    patchJump(&I->compiler, elseJump);
+    //update placeholder with exact unconditional jump offset size
+}
+
+static void whileStatement(Interpreter* I) {
+    int loopStart = I->compiler.chunk.count;
+    consume(&I->compiler.parser, TKN_LEFT_PAREN, "Expect '(' after 'while' keyword.");
+    expression(I);
+    consume(&I->compiler.parser, TKN_RIGHT_PAREN, "Expect ')' after condition.");
+
+    int exitJump = emitJump(&I->compiler, OP_JUMP_IF_FALSE);
+    emitByte(&I->compiler, OP_POP);
+    statement(I);
+    emitLoop(&I->compiler, loopStart);
+
+    patchJump(&I->compiler, exitJump);
+    emitByte(&I->compiler, OP_POP);
+}
+
+static void untilStatement(Interpreter* I) {
+    int loopStart = I->compiler.chunk.count;
+    consume(&I->compiler.parser, TKN_LEFT_PAREN, "Expect '(' after 'until' keyword.");
+    expression(I);
+    consume(&I->compiler.parser, TKN_RIGHT_PAREN, "Expect ')' after condition.");
+
+    int exitJump = emitJump(&I->compiler, OP_JUMP_IF_TRUE);
+    emitByte(&I->compiler, OP_POP);
+    statement(I);
+    emitLoop(&I->compiler, loopStart);
+
+    patchJump(&I->compiler, exitJump);
+    emitByte(&I->compiler, OP_POP);
+}
+
+static void forStatement(Interpreter* I) {
+    beginScope(&I->compiler);
+    consume(&I->compiler.parser, TKN_LEFT_PAREN, "Expect '(' after 'for' keyword.");
+    if (match(&I->compiler.parser, TKN_SEMICOLON)) {
+        // Skip initializer.
+    } else if (match(&I->compiler.parser, TKN_VAR)) {
+        varDeclaration(I);
+    } else {
+        expressionStatement(I);
+    }
+
+    int loopStart = I->compiler.chunk.count;
+    int exitJump = -1;
+    if (!match(&I->compiler.parser, TKN_SEMICOLON)) {
+        expression(I);
+        consume(&I->compiler.parser, TKN_SEMICOLON, "Expect ';' after loop condition.");
+
+        exitJump = emitJump(&I->compiler, OP_JUMP_IF_FALSE);
+        // Jump out of the loop if the condition is false.
+
+        emitByte(&I->compiler, OP_POP); 
+        // Discard condition value from the stack.
+    }
+
+    if (!match(&I->compiler.parser, TKN_RIGHT_PAREN)) {
+        int bodyJump = emitJump(&I->compiler, OP_JUMP);
+        //unconditional jump that hops over the increment clause to the loop body.
+
+        int incrementStart = I->compiler.chunk.count;
+        expression(I);//compile the increment expression itself.
+        emitByte(&I->compiler, OP_POP);//discard its value from the stack.
+        consume(&I->compiler.parser, TKN_RIGHT_PAREN, "Expect ')' after 'for' clauses.");
+
+        emitLoop(&I->compiler, loopStart);
+        //main loop that takes us back to the top: before the condition if there is one.
+
+        loopStart = incrementStart;
+        //change loopStart to point to the offset where the increment expression begins.
+
+        patchJump(&I->compiler, bodyJump);
+    }
+
+    statement(I);
+    emitLoop(&I->compiler, loopStart);
+
+    if (exitJump != -1) {
+        patchJump(&I->compiler, exitJump);
+        emitByte(&I->compiler, OP_POP);
+    }
+
+    endScope(&I->compiler);
+}
+
+static void block(Interpreter* I) {
+    while (!check(&I->compiler.parser, TKN_BLOCK_END) && !check(&I->compiler.parser, TKN_EOF)) {
+        declaration(I);
+    }
+
+    consume(&I->compiler.parser, TKN_BLOCK_END, "Expect '}' after block.");
+}
+
+
+static void statement(Interpreter* I) {
+    if (match(&I->compiler.parser, TKN_ECHO)) {
+        echoStatement(I);
+    } else if (match(&I->compiler.parser, TKN_IF)) {
+        ifStatement(I);
+    } else if (match(&I->compiler.parser, TKN_WHILE)) {
+        whileStatement(I);
+    } else if (match(&I->compiler.parser, TKN_UNTIL)) {
+        untilStatement(I);
+    } else if (match(&I->compiler.parser, TKN_FOR)) {
+        forStatement(I);
+    } else if (match(&I->compiler.parser, TKN_BLOCK_START)) {
+        beginScope(&I->compiler);
+        block(I);
+        endScope(&I->compiler);
+    } else {
+        expressionStatement(I);
+    }
 }
 
 static void declaration(Interpreter* I) {

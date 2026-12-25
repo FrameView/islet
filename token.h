@@ -9,11 +9,13 @@ typedef enum {
     TKN_BLOCK_START, TKN_BLOCK_END,
     TKN_COMMA, TKN_DOT, TKN_MINUS, TKN_PLUS,
     TKN_SEMICOLON, TKN_SLASH, TKN_STAR,
-    // One or two character tokens.
-    TKN_BANG, TKN_BANG_EQUAL,
-    TKN_EQUAL, TKN_EQUAL_EQUAL,
-    TKN_GREATER, TKN_GREATER_EQUAL,
-    TKN_LESS, TKN_LESS_EQUAL,
+    TKN_BANG, TKN_EQUAL, TKN_GREATER, TKN_LESS, 
+    // Two character tokens.
+    TKN_INCREMENT, TKN_DECREMENT, 
+    TKN_BANG_EQUAL,
+    TKN_EQUAL_EQUAL,
+    TKN_GREATER_EQUAL,
+    TKN_LESS_EQUAL,
     // Literals.
     TKN_IDENTIFIER, TKN_STRING, TKN_NUMBER,
     // Keywords.
@@ -21,6 +23,7 @@ typedef enum {
     TKN_BASE, 
     TKN_ECHO, TKN_ELSE, 
     TKN_FALSE, TKN_FN, TKN_FOR,  
+    TKN_GOTO,
     TKN_IF, 
     TKN_NULL, 
     TKN_OBJ, TKN_OR,

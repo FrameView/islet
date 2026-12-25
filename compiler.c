@@ -16,6 +16,38 @@ void emitBytes(Compiler* compiler, uint8_t b1, uint8_t b2) {
     emitByte(compiler, b2);
 }
 
+void emitLoop(Compiler* compiler, int loopStart) {
+    emitByte(compiler, OP_LOOP);
+
+    int offset = compiler->chunk.count - loopStart + 2;
+    //The +2 is to take into account the size of the OP_LOOP instruction’s own operands
+
+    if (offset > UINT16_MAX) error(&compiler->parser, "Loop body too large.");
+
+    emitByte(compiler, (offset >> 8) & 0xff);
+    emitByte(compiler, offset & 0xff);
+}
+
+int emitJump(Compiler* compiler, uint8_t instruction) {
+    emitByte(compiler, instruction);
+    emitByte(compiler, 0xff);//
+    emitByte(compiler, 0xff);//placeholder operand for the jump offset
+    return compiler->chunk.count - 2;
+    //returns the offset of the emitted instruction in the chunk
+}
+
+void patchJump(Compiler* compiler, int offset) {
+    // -2 to adjust for the bytecode for the jump offset itself.
+    int jump = compiler->chunk.count - offset - 2;
+
+    if (jump > UINT16_MAX) {
+        error(&compiler->parser, "Too much code to jump over.");
+    }
+
+    compiler->chunk.code[offset] = (jump >> 8) & 0xff;
+    compiler->chunk.code[offset + 1] = jump & 0xff;
+    //replaces the operand at the given location with the calculated jump offset
+}
 
 uint8_t makeConstant(Compiler* compiler, Value val) {
     int constant = addConstant(&compiler->chunk, val);

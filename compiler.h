@@ -19,6 +19,9 @@ typedef struct {
 void initCompiler(Compiler* compiler, const char* source);
 void emitByte(Compiler* compiler, uint8_t byte);
 void emitBytes(Compiler* compiler, uint8_t b1, uint8_t b2);
+void emitLoop(Compiler* compiler, int loopStart);
+int emitJump(Compiler* compiler, uint8_t instruction);
+void patchJump(Compiler* compiler, int offset);
 uint8_t makeConstant(Compiler* compiler, Value val);
 void emitConstant(Compiler* compiler, Value val);
 int resolveLocal(Compiler* compiler, Token* name);
